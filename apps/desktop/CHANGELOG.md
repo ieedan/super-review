@@ -1,5 +1,13 @@
 # @super-review/desktop
 
+## 0.5.18
+
+### Patch Changes
+
+- [`69049e5`](https://github.com/ieedan/super-review/commit/69049e5cb664703a24c8af22f41fd5f4ad174730) Thanks [@ieedan](https://github.com/ieedan)! - feat: add Rex as a terminal option for "Open in terminal"
+
+  On macOS, Rex is detected when it is installed and can be chosen in Settings as the terminal that "Open in terminal" launches.
+
 ## 0.5.17
 
 ### Patch Changes
