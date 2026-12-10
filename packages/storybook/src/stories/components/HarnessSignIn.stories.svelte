@@ -13,6 +13,7 @@
 		iterm: false,
 		warp: false,
 		ghostty: true,
+		rex: false,
 		cmd: false,
 		powershell: false
 	};

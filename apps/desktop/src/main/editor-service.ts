@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 export type EditorKind = 'cursor' | 'vscode' | 'zed' | 'xcode' | 'visualstudio';
-export type TerminalKind = 'terminal' | 'iterm' | 'warp' | 'ghostty' | 'cmd' | 'powershell';
+export type TerminalKind = 'terminal' | 'iterm' | 'warp' | 'ghostty' | 'rex' | 'cmd' | 'powershell';
 
 interface EditorDef {
 	cli: string;
@@ -412,6 +412,10 @@ const TERMINALS: Record<TerminalKind, TerminalDef> = {
 	ghostty: {
 		macApps: ['Ghostty'],
 		macAppPaths: ['/Applications/Ghostty.app']
+	},
+	rex: {
+		macApps: ['Rex'],
+		macAppPaths: ['/Applications/Rex.app']
 	},
 	cmd: { winExe: 'cmd.exe' },
 	powershell: { winExe: 'powershell.exe' }

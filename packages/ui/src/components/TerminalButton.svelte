@@ -4,6 +4,7 @@
 	import GhostIcon from './icons/GhostIcon.svelte';
 	import WarpIcon from './icons/WarpIcon.svelte';
 	import ITermIcon from './icons/ITermIcon.svelte';
+	import RexIcon from './icons/RexIcon.svelte';
 	import TerminalAppIcon from './icons/TerminalAppIcon.svelte';
 	import PowerShellIcon from './icons/PowerShellIcon.svelte';
 	import { actions, app, effectiveTerminal } from '@super-review/ui/store.svelte';
@@ -15,6 +16,7 @@
 			app.terminals.iterm ||
 			app.terminals.warp ||
 			app.terminals.ghostty ||
+			app.terminals.rex ||
 			app.terminals.cmd ||
 			app.terminals.powershell
 	);
@@ -24,6 +26,7 @@
 		iterm: 'iTerm',
 		warp: 'Warp',
 		ghostty: 'Ghostty',
+		rex: 'Rex',
 		cmd: 'Command Prompt',
 		powershell: 'PowerShell'
 	};
@@ -42,6 +45,8 @@
 	>
 		{#if terminal === 'ghostty'}
 			<GhostIcon class="size-4" />
+		{:else if terminal === 'rex'}
+			<RexIcon class="size-4 rounded-[3px]" />
 		{:else if terminal === 'warp'}
 			<WarpIcon class="size-4 rounded-[3px]" />
 		{:else if terminal === 'iterm'}

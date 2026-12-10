@@ -1014,7 +1014,7 @@ export type PRSource = 'fork' | 'upstream';
 
 export type EditorKind = 'cursor' | 'vscode' | 'zed' | 'xcode' | 'visualstudio';
 
-export type TerminalKind = 'terminal' | 'iterm' | 'warp' | 'ghostty' | 'cmd' | 'powershell';
+export type TerminalKind = 'terminal' | 'iterm' | 'warp' | 'ghostty' | 'rex' | 'cmd' | 'powershell';
 
 export type AppPlatform = 'darwin' | 'win32' | 'linux';
 
@@ -1447,7 +1447,7 @@ export const EDITORS_BY_PLATFORM: Record<AppPlatform, EditorKind[]> = {
 };
 
 export const TERMINALS_BY_PLATFORM: Record<AppPlatform, TerminalKind[]> = {
-	darwin: ['terminal', 'iterm', 'warp', 'ghostty'],
+	darwin: ['terminal', 'iterm', 'warp', 'ghostty', 'rex'],
 	win32: ['cmd', 'powershell'],
 	linux: []
 };

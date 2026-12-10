@@ -97,7 +97,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const SETTINGS_KEYS = new Set(Object.keys(DEFAULT_SETTINGS)) as ReadonlySet<keyof UserPrefs>;
 
 const editorEnum = z.enum(['cursor', 'vscode', 'zed', 'xcode', 'visualstudio']);
-const terminalEnum = z.enum(['terminal', 'iterm', 'warp', 'ghostty', 'cmd', 'powershell']);
+const terminalEnum = z.enum(['terminal', 'iterm', 'warp', 'ghostty', 'rex', 'cmd', 'powershell']);
 const commitMessageHarnessEnum = z.enum(['claude-code', 'cursor', 'codex', 'opencode', 'copilot']);
 const statMetricEnum = z.enum([...STAT_METRICS] as [StatMetric, ...StatMetric[]]);
 // A visibility map (headerItems, sidebarTabs, ...): a record of booleans. Kept

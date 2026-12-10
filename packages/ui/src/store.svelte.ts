@@ -1134,6 +1134,7 @@ const initial: AppState = {
 		iterm: false,
 		warp: false,
 		ghostty: false,
+		rex: false,
 		cmd: false,
 		powershell: false
 	},
@@ -1716,6 +1717,7 @@ export const TERMINAL_LABELS: Record<TerminalKind, string> = {
 	iterm: 'iTerm',
 	warp: 'Warp',
 	ghostty: 'Ghostty',
+	rex: 'Rex',
 	cmd: 'Command Prompt',
 	powershell: 'PowerShell'
 };
@@ -1737,6 +1739,7 @@ const TERMINAL_FALLBACK_ORDER: TerminalKind[] = [
 	'ghostty',
 	'warp',
 	'iterm',
+	'rex',
 	'terminal',
 	'powershell',
 	'cmd'
