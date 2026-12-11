@@ -155,8 +155,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple silicon (arm64) — macos-14 runners are arm64.
-          - os: macos-14
+          # Apple silicon (arm64) — macos-15 runners are arm64.
+          - os: macos-15
             name: macOS (Apple silicon)
           # Windows x64.
           - os: windows-latest
