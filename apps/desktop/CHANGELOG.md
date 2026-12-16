@@ -1,5 +1,11 @@
 # @super-review/desktop
 
+## 0.6.0
+
+### Minor Changes
+
+- [`4e2b7e6`](https://github.com/ieedan/super-review/commit/4e2b7e696f6805c5ee00c5c016774d196771286f) Thanks [@ieedan](https://github.com/ieedan)! - Super Review is now free to use. There is no sign-in, trial, or license: the app opens straight to your repositories.
+
 ## 0.5.19
 
 ### Patch Changes
