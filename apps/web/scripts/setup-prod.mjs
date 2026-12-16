@@ -1,4 +1,4 @@
-// Interactive production setup for the Super Review licensing backend.
+// Interactive production setup for the Super Review web app.
 //
 // The counterpart to setup-dev.mjs. Where that one configures your personal
 // Convex dev deployment and .env.local, this one configures the three places a
@@ -10,17 +10,13 @@
 //        is the only way to configure them: they are made on demand and have no
 //        stable name to target.
 //   3. the VERCEL project env                    (production + preview targets)
-//      - everything the SvelteKit server reads, including the license signing
-//        key and the Convex deploy keys that let the build push functions.
-//
-// Follows the convex-app template's DEPLOY.md: a FUNCTION_SECRET shared between
-// Vercel and Convex, a Convex deploy key per environment, and a Vercel project
-// whose build command is `pnpm vercel:deploy`.
+//      - everything the SvelteKit server reads, including the Convex deploy keys
+//        that let the build push functions.
 //
 // RESUMABLE: each step writes its result to its real destination as soon as it
 // finishes, and on the next run a step is skipped when its output already
 // exists. Pass --fresh to re-run every step, or --only <text> to redo just the
-// steps whose title matches (e.g. `--only stripe`).
+// steps whose title matches (e.g. `--only discord`).
 //
 // Run it from apps/web with `pnpm setup:prod`.
 import { execSync } from 'node:child_process';
@@ -32,11 +28,7 @@ import {
 	CONVEX_PREVIEW_DEFAULTS,
 	CONVEX_PROD,
 	FEEDBACK_BOT_PERMISSIONS,
-	LOOPS_API_SETTINGS_URL,
-	LOOPS_TEMPLATES,
-	REFERRAL_DISCOUNT_PERCENT,
 	RELEASES_REPO,
-	STRIPE_WEBHOOK_EVENTS,
 	ask,
 	askSecret,
 	askYesNo,
@@ -45,11 +37,9 @@ import {
 	createPrompt,
 	createStepRunner,
 	cyan,
-	defaultLaunchCutoff,
 	describe,
 	dim,
 	findProjectRoot,
-	generateLicenseKeypair,
 	generateSecret,
 	getConvexEnv,
 	green,
@@ -58,21 +48,16 @@ import {
 	listConvexEnvNames,
 	parseSetupArgs,
 	pressEnterToOpen,
-	readDesktopPublicKeys,
 	readEnvValue,
 	setConvexEnv,
 	verifyDiscordBot,
-	verifyLoopsKey,
 	verifyReleasesToken,
-	verifyStripeKey,
-	writeDesktopPublicKeys,
 	yellow
 } from './setup-shared.mjs';
 
 // The production origin. The desktop app hard-codes this as DEFAULT_WEB_BASE
-// (apps/desktop/src/main/license/service.ts) and license tokens are issued with
-// it as their issuer (src/lib/server/license-token.ts), so changing it here
-// means changing it there too.
+// (apps/desktop/src/main/web-base.ts), so changing it here means changing it
+// there too.
 const PRODUCTION_SITE_URL = 'https://superreview.dev';
 
 // Vercel project settings the build depends on. This is a pnpm monorepo, so the
@@ -144,11 +129,8 @@ function vercelEnvNames(projectRoot, target) {
 //
 // The value is written WITHOUT a trailing newline, and trimmed: when stdin is a
 // pipe rather than a TTY, `vercel env add` stores everything it reads, so a "\n"
-// sent to mean "press enter" is stored as part of the value. That is how
-// production once ended up with an ED25519_KID of "lk_63d406cf\n", which put a
-// newline in the `kid` header of every signed license token and made every
-// desktop build fail to find the matching public key. EOF terminates the read on
-// its own, so the newline was never needed.
+// sent to mean "press enter" is stored as part of the value. EOF terminates the
+// read on its own, so the newline is never needed.
 function vercelEnvSet(projectRoot, name, value, target, { sensitive = false } = {}) {
 	execSync(`vercel env add ${name} ${target} --force${sensitive ? ' --sensitive' : ''}`, {
 		cwd: projectRoot,
@@ -164,7 +146,6 @@ const SENSITIVE_VERCEL_VARS = new Set([
 	'CONVEX_DEPLOY_KEY',
 	'FUNCTION_SECRET',
 	'IP_HASH_SALT',
-	'ED25519_PRIVATE_KEY',
 	'GITHUB_RELEASES_TOKEN'
 ]);
 
@@ -192,7 +173,7 @@ function ensureGitignored(repoRoot, pattern) {
 async function main() {
 	const args = process.argv.slice(2);
 	if (args.includes('--help') || args.includes('-h')) {
-		console.log(`Super Review licensing production setup
+		console.log(`Super Review web production setup
 
 Usage: pnpm setup:prod [--fresh] [--only <text>] [--skip-preview]
 
@@ -202,11 +183,8 @@ the Vercel project environment, then prints the deploy and post-deploy steps.
 Resumable by default: re-running skips steps whose output already exists.
 
   --fresh, --no-resume   Re-run every step and overwrite existing values.
-                         NOTE: this regenerates the production license signing
-                         keypair, invalidating every license token already
-                         issued. Prefer --only.
   --only <text>          Run only the steps whose title contains <text>, e.g.
-                         \`--only stripe\`.
+                         \`--only discord\`.
   --skip-preview         Configure production only; leave the Convex preview
                          defaults and the Vercel preview env alone.
   --help, -h             Show this help.
@@ -223,7 +201,7 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 	const repoRoot = resolve(projectRoot, '../..');
 	const envLocalPath = join(projectRoot, '.env.local');
 
-	console.log(bold('Super Review licensing production setup'));
+	console.log(bold('Super Review web production setup'));
 	if (only) console.log(dim(`(--only ${only}: running just the matching steps)`));
 	else if (fresh) console.log(dim('(--fresh: re-running every step)'));
 	else console.log(dim('(resumable: finished steps are skipped; pass --fresh to redo them)'));
@@ -248,8 +226,6 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 		process.exit(1);
 	}
 	const prodConvexUrl = `https://${deploymentName}.convex.cloud`;
-	const prodConvexSiteUrl = `https://${deploymentName}.convex.site`;
-	const webhookUrl = `${prodConvexSiteUrl}/api/auth/stripe/webhook`;
 	console.log(dim(`\nProduction Convex deployment: ${deploymentName}`));
 	console.log(dim(`  ${prodConvexUrl}`));
 
@@ -315,8 +291,7 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 	};
 
 	// Values already configured for dev, offered as defaults for the ones that
-	// are genuinely the same in both (Loops templates, the Discord channel, the
-	// releases token). Read lazily so an unreachable dev deployment is not fatal.
+	// are genuinely the same in both (the Discord bot, the releases token). Read lazily so an unreachable dev deployment is not fatal.
 	const devLocal = (key) => readEnvValue(readFileSync(envLocalPath, 'utf8'), key);
 	const devConvex = (key) => getConvexEnv(projectRoot, key, CONVEX_DEV);
 
@@ -373,37 +348,7 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 		}
 	);
 
-	// --- Step 2: vercel.json ---------------------------------------------------
-	await step(
-		'Build configuration (vercel.json)',
-		() => existsSync(join(projectRoot, 'vercel.json')),
-		async () => {
-			describe([
-				'Committing the build and install commands means a project recreated',
-				'later builds the same way without anyone remembering the dashboard',
-				'settings. Mirrors the convex-app template.'
-			]);
-			if (!(await askYesNo(rl, 'Write apps/web/vercel.json?', true))) {
-				console.log(dim('  Skipped. Set the commands in the Vercel dashboard instead.'));
-				return;
-			}
-			writeFileSync(
-				join(projectRoot, 'vercel.json'),
-				`${JSON.stringify(
-					{
-						$schema: 'https://openapi.vercel.sh/vercel.json',
-						buildCommand: 'pnpm vercel:deploy',
-						installCommand: 'pnpm install'
-					},
-					null,
-					'\t'
-				)}\n`
-			);
-			console.log(green('  Wrote apps/web/vercel.json.'));
-		}
-	);
-
-	// --- Step 3: Convex deploy keys --------------------------------------------
+	// --- Step 2: Convex deploy keys --------------------------------------------
 	await step(
 		'Convex deploy keys (production and preview)',
 		() => vercelHas('CONVEX_DEPLOY_KEY'),
@@ -452,278 +397,47 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 		}
 	);
 
-	// --- Step 4: app secrets ----------------------------------------------------
+	// --- Step 3: app secrets ----------------------------------------------------
 	await step(
-		'App secrets (FUNCTION_SECRET, BETTER_AUTH_SECRET, IP_HASH_SALT)',
+		'App secrets (FUNCTION_SECRET, IP_HASH_SALT)',
 		() =>
 			prodHas('FUNCTION_SECRET') &&
-			prodHas('BETTER_AUTH_SECRET') &&
-			prodHas('IP_HASH_SALT') &&
 			vercelHas('FUNCTION_SECRET') &&
+			vercelHas('IP_HASH_SALT') &&
 			previewHas('FUNCTION_SECRET'),
 		() => {
 			describe([
-				'FUNCTION_SECRET authorizes SvelteKit -> Convex internal calls, so the',
-				'Vercel copy and the Convex copy must be identical. IP_HASH_SALT is',
-				'likewise read on both sides and has to match or the hashes will not',
-				'line up. BETTER_AUTH_SECRET is Convex-only.',
+				'FUNCTION_SECRET authorizes SvelteKit -> Convex calls, so the Vercel copy',
+				'and the Convex copy must be identical. IP_HASH_SALT is Vercel-only.',
 				'',
 				dim('Production and preview get separate secrets on purpose: a value leaked'),
 				dim('from a preview deployment then unlocks nothing in production.')
 			]);
 			// Reuse whatever production already has so a re-run cannot desynchronise
 			// the two halves; only generate what is genuinely missing.
-			const functionSecret = getConvexEnv(projectRoot, 'FUNCTION_SECRET', CONVEX_PROD);
-			const ipHashSalt = getConvexEnv(projectRoot, 'IP_HASH_SALT', CONVEX_PROD);
-			const prodSecrets = {
-				FUNCTION_SECRET: isRealSecret(functionSecret) && !fresh ? functionSecret : generateSecret(),
-				IP_HASH_SALT: isRealSecret(ipHashSalt) && !fresh ? ipHashSalt : generateSecret(),
-				BETTER_AUTH_SECRET: generateSecret()
+			const secretFor = (target) => {
+				const existing = getConvexEnv(projectRoot, 'FUNCTION_SECRET', target);
+				return isRealSecret(existing) && !fresh ? existing : generateSecret();
 			};
-			setConvexEnv(projectRoot, prodSecrets, CONVEX_PROD);
-			forProduction({
-				FUNCTION_SECRET: prodSecrets.FUNCTION_SECRET,
-				IP_HASH_SALT: prodSecrets.IP_HASH_SALT
-			});
+
+			const functionSecret = secretFor(CONVEX_PROD);
+			setConvexEnv(projectRoot, { FUNCTION_SECRET: functionSecret }, CONVEX_PROD);
+			forProduction({ FUNCTION_SECRET: functionSecret, IP_HASH_SALT: generateSecret() });
 			console.log(green('  Stored the production secrets.'));
 
 			if (skipPreview) return;
-			const previewFunctionSecret = getConvexEnv(
+			const previewFunctionSecret = secretFor(CONVEX_PREVIEW_DEFAULTS);
+			setConvexEnv(
 				projectRoot,
-				'FUNCTION_SECRET',
+				{ FUNCTION_SECRET: previewFunctionSecret },
 				CONVEX_PREVIEW_DEFAULTS
 			);
-			const previewIpHashSalt = getConvexEnv(projectRoot, 'IP_HASH_SALT', CONVEX_PREVIEW_DEFAULTS);
-			const previewSecrets = {
-				FUNCTION_SECRET:
-					isRealSecret(previewFunctionSecret) && !fresh ? previewFunctionSecret : generateSecret(),
-				IP_HASH_SALT:
-					isRealSecret(previewIpHashSalt) && !fresh ? previewIpHashSalt : generateSecret(),
-				BETTER_AUTH_SECRET: generateSecret()
-			};
-			setConvexEnv(projectRoot, previewSecrets, CONVEX_PREVIEW_DEFAULTS);
-			forPreview({
-				FUNCTION_SECRET: previewSecrets.FUNCTION_SECRET,
-				IP_HASH_SALT: previewSecrets.IP_HASH_SALT
-			});
+			forPreview({ FUNCTION_SECRET: previewFunctionSecret, IP_HASH_SALT: generateSecret() });
 			console.log(green('  Stored the preview secrets.'));
 		}
 	);
 
-	// --- Step 5: license signing keypair ---------------------------------------
-	await step(
-		'License signing keypair (Ed25519, production)',
-		() => vercelHas('ED25519_KID'),
-		async () => {
-			describe([
-				'The private half signs the 72h license tokens; the public half is',
-				'compiled into the desktop app, keyed by its kid. Production needs its',
-				'OWN pair: the dev private key sits in a developer .env.local, and a',
-				'shipped binary should not trust anything signed with it.',
-				'',
-				`${bold(yellow('Generating a new pair invalidates every token already issued.'))}`,
-				dim('Clients re-request one on next launch, so the cost is a forced'),
-				dim('revalidation rather than a lockout - but only do it deliberately.')
-			]);
-
-			// Without a linked Vercel project there is no way to see whether a
-			// production key already exists, so ask rather than silently rotating.
-			if (!linked) {
-				const existingKid = await ask(
-					rl,
-					'Existing production ED25519_KID (Enter to generate a new keypair)'
-				);
-				if (existingKid) {
-					console.log(dim(`  Keeping ${existingKid}; leaving the Vercel value alone.`));
-					return;
-				}
-			} else if (!fresh && vercelHas('ED25519_KID')) {
-				// --only keypair is the deliberate way to rotate, so confirm rather
-				// than refuse; anything else leaves a working key alone.
-				if (!only) {
-					console.log(dim('  A production keypair is already on Vercel; leaving it alone.'));
-					return;
-				}
-				if (!(await askYesNo(rl, '  Rotate it? Tokens already issued stop verifying.', false))) {
-					console.log(dim('  Left alone.'));
-					return;
-				}
-			}
-
-			const keys = generateLicenseKeypair();
-			forProduction({
-				ED25519_PRIVATE_KEY: keys.privateKeyB64,
-				ED25519_KID: keys.kid
-			});
-
-			const existing = readDesktopPublicKeys(projectRoot);
-			const otherKids = Object.keys(existing).filter((kid) => kid !== keys.kid);
-			let keep = true;
-			if (otherKids.length > 0) {
-				console.log('');
-				console.log(
-					`  The desktop app currently embeds: ${otherKids.join(', ')} ${dim('(dev keys)')}`
-				);
-				console.log(
-					dim('  Keeping them lets a local build verify tokens from a dev deployment.') +
-						dim('\n  Dropping them means a shipped build trusts production only.')
-				);
-				keep = await askYesNo(rl, '  Keep the existing keys alongside the production one?', true);
-			}
-			writeDesktopPublicKeys(
-				projectRoot,
-				keep ? { ...existing, [keys.kid]: keys.publicKeyPem } : { [keys.kid]: keys.publicKeyPem },
-				'setup-prod.mjs'
-			);
-			console.log(
-				dim('  Commit apps/desktop/src/main/license/public-key.ts and cut a desktop\n') +
-					dim('  release before activating against production, or the app will reject\n') +
-					dim('  tokens signed with this key.')
-			);
-
-			if (skipPreview) return;
-			// Previews reuse the DEV keypair rather than getting one of their own:
-			// the desktop app already embeds that public key, so a local build can
-			// activate against a preview deployment with no extra key shipped to
-			// production.
-			const devKey = devLocal('ED25519_PRIVATE_KEY');
-			const devKid = devLocal('ED25519_KID');
-			if (devKey && devKid) {
-				forPreview({ ED25519_PRIVATE_KEY: devKey, ED25519_KID: devKid });
-				console.log(dim(`  Previews will sign with the dev key (${devKid}).`));
-			} else {
-				console.log(
-					dim('  No dev keypair in .env.local, so previews get no signing key. Run\n') +
-						dim('  `pnpm setup:dev --only keypair` if you want to activate against one.')
-				);
-			}
-		}
-	);
-
-	// --- Step 6: core config ----------------------------------------------------
-	let siteUrl = PRODUCTION_SITE_URL;
-	await step(
-		'Core config (SITE_URL, LAUNCH_CUTOFF, TRIAL_DAYS)',
-		() =>
-			prodHas('SITE_URL') &&
-			prodHas('LAUNCH_CUTOFF') &&
-			prodHas('TRIAL_DAYS') &&
-			vercelHas('PUBLIC_LAUNCH_CUTOFF'),
-		async () => {
-			describe([
-				'SITE_URL      the public origin. better-auth uses it as its baseURL, so',
-				'              it has to match the domain users actually arrive on,',
-				'              exactly, including the scheme and no trailing slash.',
-				'LAUNCH_CUTOFF when the discounted launch price ends. EXCLUSIVE: a bare',
-				'              date means the discount is gone at UTC midnight starting',
-				'              that day, so "through August 31" is 2026-09-01.',
-				'TRIAL_DAYS    length of the free trial that starts at first activation.'
-			]);
-			siteUrl = await ask(rl, 'SITE_URL', PRODUCTION_SITE_URL);
-			const launchCutoff = await ask(
-				rl,
-				'LAUNCH_CUTOFF',
-				getConvexEnv(projectRoot, 'LAUNCH_CUTOFF', CONVEX_PROD) ??
-					devLocal('LAUNCH_CUTOFF') ??
-					defaultLaunchCutoff()
-			);
-			const trialDays = await ask(rl, 'TRIAL_DAYS', '7');
-			setConvexEnv(
-				projectRoot,
-				{ SITE_URL: siteUrl, LAUNCH_CUTOFF: launchCutoff, TRIAL_DAYS: trialDays },
-				CONVEX_PROD
-			);
-			// Only the PUBLIC_ copy: the SvelteKit server never reads the cutoff. The
-			// browser shows the offer from this, Convex charges from its own copy.
-			forProduction({ PUBLIC_LAUNCH_CUTOFF: launchCutoff });
-			console.log(green('  Stored the production core config.'));
-
-			if (skipPreview) return;
-			describe([
-				'',
-				'Preview deployments get a different URL per commit, and better-auth needs',
-				'one fixed origin, so previews only really work against a stable alias.',
-				'Vercel gives every branch one:',
-				dim('  https://<project>-git-<branch>-<team>.vercel.app'),
-				'',
-				'Set the branch you actually test on, or skip and set SITE_URL by hand on',
-				'the preview deployment when you need it. Per-commit preview URLs still',
-				'build, they just will not complete an OAuth round trip.'
-			]);
-			const previewSiteUrl = await ask(rl, 'Preview SITE_URL (or Enter to skip)');
-			setConvexEnv(
-				projectRoot,
-				{
-					...(previewSiteUrl ? { SITE_URL: previewSiteUrl } : {}),
-					LAUNCH_CUTOFF: launchCutoff,
-					TRIAL_DAYS: trialDays
-				},
-				CONVEX_PREVIEW_DEFAULTS
-			);
-			forPreview({ PUBLIC_LAUNCH_CUTOFF: launchCutoff });
-			console.log(green('  Stored the preview core config.'));
-		}
-	);
-
-	// --- Step 7: GitHub OAuth ---------------------------------------------------
-	await step(
-		'GitHub sign-in (production OAuth app)',
-		() => prodHas('GITHUB_CLIENT_ID') && prodHas('GITHUB_CLIENT_SECRET'),
-		async () => {
-			describe([
-				'Production needs its own OAuth app: an app has exactly one callback URL,',
-				'and the dev one points at localhost. On the GitHub page:',
-				`  ${bold('Homepage URL')}     ${siteUrl}`,
-				`  ${bold('Callback URL')}     ${siteUrl}/api/auth/callback/github`,
-				'Then "Register application", copy the Client ID, and "Generate a new',
-				'client secret" and copy that too.',
-				'',
-				dim('If you change SITE_URL later, change the callback URL to match or'),
-				dim('sign-in breaks with a redirect_uri mismatch.')
-			]);
-			await pressEnterToOpen(
-				rl,
-				`https://github.com/settings/applications/new?${new URLSearchParams({
-					'oauth_app[name]': 'Super Review',
-					'oauth_app[url]': siteUrl,
-					'oauth_app[callback_url]': `${siteUrl}/api/auth/callback/github`
-				})}`,
-				'Create the production GitHub OAuth app'
-			);
-			const clientId = await ask(rl, 'GITHUB_CLIENT_ID');
-			const clientSecret = await askSecret(rl, 'GITHUB_CLIENT_SECRET');
-			rl = createPrompt();
-			if (!clientId || !clientSecret) {
-				throw new Error('GitHub auth requires both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET.');
-			}
-			setConvexEnv(
-				projectRoot,
-				{ GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret },
-				CONVEX_PROD
-			);
-			console.log(green('  Stored the production GitHub OAuth credentials.'));
-
-			if (skipPreview) return;
-			console.log('');
-			if (!(await askYesNo(rl, '  Configure a separate OAuth app for previews?', false))) {
-				console.log(dim('  Skipped. Sign-in on previews stays unconfigured.'));
-				return;
-			}
-			const previewClientId = await ask(rl, '  GITHUB_CLIENT_ID (preview)');
-			const previewClientSecret = await askSecret(rl, '  GITHUB_CLIENT_SECRET (preview)');
-			rl = createPrompt();
-			if (previewClientId && previewClientSecret) {
-				setConvexEnv(
-					projectRoot,
-					{ GITHUB_CLIENT_ID: previewClientId, GITHUB_CLIENT_SECRET: previewClientSecret },
-					CONVEX_PREVIEW_DEFAULTS
-				);
-				console.log(green('  Stored the preview GitHub OAuth credentials.'));
-			}
-		}
-	);
-
-	// --- Step 8: GitHub releases token ------------------------------------------
+	// --- Step 4: GitHub releases token ------------------------------------------
 	await step(
 		'Desktop downloads (GITHUB_RELEASES_TOKEN)',
 		() => vercelHas('GITHUB_RELEASES_TOKEN'),
@@ -766,201 +480,7 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 		}
 	);
 
-	// --- Step 9: Stripe ---------------------------------------------------------
-	await step(
-		'Stripe billing (live product, prices, webhook)',
-		() =>
-			prodHas('STRIPE_SECRET_KEY') &&
-			prodHas('STRIPE_WEBHOOK_SECRET') &&
-			prodHas('STRIPE_PRICE_LIFETIME') &&
-			prodHas('STRIPE_PRICE_LAUNCH'),
-		async () => {
-			describe([
-				bold(yellow('Turn OFF Test mode in Stripe first (toggle, top-right).')),
-				dim('Test-mode ids and keys are a different namespace; mixing them shows up'),
-				dim('as "No such price" at checkout.'),
-				'',
-				`${bold('1) Create the product & prices')} (Products > Add product):`,
-				'   Product "Super Review Perpetual" with TWO one-time prices:',
-				`     ${cyan('•')} $59.99 USD one-time   -> STRIPE_PRICE_LIFETIME  (standing)`,
-				`     ${cyan('•')} $39.99 USD one-time   -> STRIPE_PRICE_LAUNCH    (until LAUNCH_CUTOFF)`,
-				'   Open each price and copy its API ID (starts with price_...).',
-				dim('   Two prices rather than a coupon: Stripe Checkout takes only one'),
-				dim('   entry in `discounts`, and the referral reward already uses it.'),
-				dim('   There are no subscriptions: the perpetual license is all we sell.'),
-				'',
-				`${bold('2) Create the webhook')} (Developers > Webhooks > Add endpoint):`,
-				`   Endpoint URL:  ${bold(webhookUrl)}`,
-				'   Select exactly these 3 events:',
-				...STRIPE_WEBHOOK_EVENTS.map((e) => `     ${cyan('•')} ${e}`),
-				'   Then reveal and copy the Signing secret (whsec_...).',
-				dim('   Stripe delivers straight to the Convex deployment, so the webhook'),
-				dim('   keeps working even while Vercel is mid-deploy.'),
-				'',
-				`${bold('3) Get your API key')} (Developers > API keys):`,
-				'   Copy the LIVE Secret key (sk_live_...).'
-			]);
-
-			await pressEnterToOpen(rl, 'https://dashboard.stripe.com/products', 'Open Stripe products');
-			await pressEnterToOpen(
-				rl,
-				'https://dashboard.stripe.com/webhooks/create',
-				'Open Stripe webhook creation'
-			);
-			const secretKey = await askSecret(rl, 'STRIPE_SECRET_KEY (sk_live_...)');
-			rl = createPrompt();
-			const mode = secretKey ? await verifyStripeKey(secretKey) : null;
-			if (mode === 'test') {
-				console.log(
-					yellow('  That is a TEST key. Production checkout will not charge anyone with it.')
-				);
-				if (!(await askYesNo(rl, '  Store it anyway?', false))) {
-					throw new Error('Stopped: re-run with a live Stripe key.');
-				}
-			}
-			const webhookSecret = await askSecret(rl, 'STRIPE_WEBHOOK_SECRET (whsec_...)');
-			rl = createPrompt();
-			const priceLifetime = await ask(rl, 'STRIPE_PRICE_LIFETIME (price_...)');
-			const priceLaunch = await ask(rl, 'STRIPE_PRICE_LAUNCH (price_...)');
-			if (!secretKey || !webhookSecret || !priceLifetime || !priceLaunch) {
-				throw new Error('Stripe setup needs the secret key, webhook secret, and both price ids.');
-			}
-			setConvexEnv(
-				projectRoot,
-				{
-					STRIPE_SECRET_KEY: secretKey,
-					STRIPE_WEBHOOK_SECRET: webhookSecret,
-					STRIPE_PRICE_LIFETIME: priceLifetime,
-					STRIPE_PRICE_LAUNCH: priceLaunch
-				},
-				CONVEX_PROD
-			);
-			console.log(green('  Stored the live Stripe key and price ids.'));
-
-			if (skipPreview) return;
-			// Previews stay on the dev deployment's TEST-mode Stripe config: a
-			// branch build should never be able to take real money, and the test
-			// webhook already points somewhere harmless.
-			const testConfig = {
-				STRIPE_SECRET_KEY: devConvex('STRIPE_SECRET_KEY'),
-				STRIPE_WEBHOOK_SECRET: devConvex('STRIPE_WEBHOOK_SECRET'),
-				STRIPE_PRICE_LIFETIME: devConvex('STRIPE_PRICE_LIFETIME'),
-				STRIPE_PRICE_LAUNCH: devConvex('STRIPE_PRICE_LAUNCH')
-			};
-			if (Object.values(testConfig).every(Boolean)) {
-				setConvexEnv(projectRoot, testConfig, CONVEX_PREVIEW_DEFAULTS);
-				console.log(green("  Previews will use the dev deployment's test-mode Stripe config."));
-			} else {
-				console.log(dim('  No test-mode Stripe config on the dev deployment; previews get none.'));
-			}
-		}
-	);
-
-	// --- Step 9b: referral reward coupon ----------------------------------------
-	await step(
-		`Referral reward coupon (${REFERRAL_DISCOUNT_PERCENT}% off, live)`,
-		() => prodHas('STRIPE_REFERRAL_COUPON_ID'),
-		async () => {
-			describe([
-				'Members who get all their guest invites redeemed check out at a',
-				`${bold(`${REFERRAL_DISCOUNT_PERCENT}% discount`)}, applied server-side (no code for the user to type).`,
-				'Coupons are per-mode, so the live account needs its own.',
-				'',
-				`  ${bold('1)')} Stripe (live mode): Product catalogue -> Coupons -> New`,
-				`  ${bold('2)')} Percentage discount, ${bold(`${REFERRAL_DISCOUNT_PERCENT}%`)}`,
-				`  ${bold('3)')} Duration ${bold('Once')} - it applies to the purchase, not forever`,
-				`  ${bold('4)')} Copy the coupon ID (looks like ${dim('AbC12dEf')})`,
-				'',
-				dim('Keep the percentage in step with REFERRAL_DISCOUNT_PERCENT in'),
-				dim('src/lib/convex/invites.ts, which is what the dashboard advertises.'),
-				dim('Skippable: the reward is still recorded and shown, it just will not'),
-				dim('discount anything.')
-			]);
-			await pressEnterToOpen(
-				rl,
-				'https://dashboard.stripe.com/coupons/create',
-				'Open Stripe coupons'
-			);
-			const couponId = await ask(rl, 'STRIPE_REFERRAL_COUPON_ID (or Enter to skip)');
-			if (!couponId) {
-				console.log(dim('  Skipped. Earned rewards will not discount checkout until this is set.'));
-				return;
-			}
-			setConvexEnv(projectRoot, { STRIPE_REFERRAL_COUPON_ID: couponId }, CONVEX_PROD);
-			console.log(green('  Stored STRIPE_REFERRAL_COUPON_ID.'));
-		}
-	);
-
-	// --- Step 10: Loops ----------------------------------------------------------
-	await step(
-		'Transactional email (Loops)',
-		() => prodHas('LOOPS_API_KEY') && LOOPS_TEMPLATES.every((t) => prodHas(t.envVar)),
-		async () => {
-			describe([
-				'Loops sends the beta emails and holds the waitlist audience. Unlike',
-				'Stripe there is no test/live split: the same account, key, and',
-				'published templates serve every environment, so the dev values are',
-				'almost always the right answer here.',
-				'',
-				dim('Every prompt is skippable with Enter; an unset template id means that'),
-				dim('one email is logged to the Convex console instead of sent.')
-			]);
-
-			const vars = {};
-			if (prodHas('LOOPS_API_KEY') && !fresh) {
-				console.log(dim('  LOOPS_API_KEY is already set on production; leaving it as is.'));
-			} else {
-				const devApiKey = devConvex('LOOPS_API_KEY');
-				await pressEnterToOpen(rl, LOOPS_API_SETTINGS_URL, 'Open Loops API settings');
-				const apiKey =
-					(await askSecret(
-						rl,
-						`LOOPS_API_KEY (Enter to ${devApiKey ? 'reuse the dev key' : 'skip'})`
-					)) || devApiKey;
-				rl = createPrompt();
-				if (!apiKey) {
-					console.log(dim('  Skipped. All beta emails will be logged to the Convex console.'));
-					return;
-				}
-				await verifyLoopsKey(apiKey);
-				vars.LOOPS_API_KEY = apiKey;
-			}
-
-			const missing = [];
-			for (const template of LOOPS_TEMPLATES) {
-				if (prodHas(template.envVar) && !fresh) {
-					console.log(dim(`  ${template.envVar} is already set; leaving it as is.`));
-					continue;
-				}
-				console.log('');
-				console.log(`  ${bold(template.label)} ${dim(`- ${template.purpose}`)}`);
-				console.log(`  ${dim(`variables: ${template.variables}`)}`);
-				const id = await ask(
-					rl,
-					`  ${template.envVar} (or Enter to skip)`,
-					devConvex(template.envVar) ?? undefined
-				);
-				if (id) vars[template.envVar] = id;
-				else missing.push(template);
-			}
-
-			if (Object.keys(vars).length > 0) {
-				setConvexEnv(projectRoot, vars, CONVEX_PROD);
-				if (!skipPreview) setConvexEnv(projectRoot, vars, CONVEX_PREVIEW_DEFAULTS);
-				console.log(green(`\n  Stored ${Object.keys(vars).join(', ')}.`));
-			}
-			if (missing.length > 0) {
-				console.log(
-					dim(
-						`  Not configured: ${missing.map((t) => t.label).join(', ')}. Those emails are\n` +
-							'  logged to the Convex console until you re-run this step with their ids.'
-					)
-				);
-			}
-		}
-	);
-
-	// --- Step 11: in-app feedback -------------------------------------------------
+	// --- Step 5: in-app feedback -------------------------------------------------
 	await step(
 		'In-app feedback notifications (Discord)',
 		() => prodHas('FEEDBACK_BOT_TOKEN') && prodHas('FEEDBACK_CHANNEL_ID'),
@@ -1021,7 +541,7 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 		}
 	);
 
-	// --- Step 12: report, and rescue anything that could not be pushed ----------
+	// --- Step 6: report, and rescue anything that could not be pushed ----------
 	//
 	// Not a step(): the pushes already happened inline, so this only summarises
 	// them and writes files for whatever could not go up. It has to run whenever
@@ -1071,7 +591,7 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 			dim('\n  Import them at Settings > Environment Variables > (...) > Import .env,\n') +
 				dim('  picking the matching environment. Delete the files once a deploy has\n') +
 				dim('  succeeded: a sensitive variable cannot be read back out of Vercel, so\n') +
-				dim('  these are the only remaining copy of the signing key until then.')
+				dim('  these are the only remaining copy of those values until then.')
 		);
 	};
 
@@ -1082,13 +602,7 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 	const onlyMatched = matched();
 	if (only && onlyMatched === 0) {
 		console.error(`\nNo step title matched "${only}", so nothing ran.`);
-		console.error(
-			dim(
-				'Try one of: vercel project, build configuration, deploy keys, secrets,\n' +
-					'keypair, core config, github, downloads, stripe, coupon, loops, waitlist\n' +
-					'import, feedback'
-			)
-		);
+		console.error(dim('Try one of: vercel project, deploy keys, secrets, downloads, discord'));
 		process.exit(1);
 	}
 	if (only) {
@@ -1111,38 +625,11 @@ and the Vercel CLI logged in (\`vercel login\`).`);
 
 	console.log(`\n${bold('Then, once it is live')}`);
 	const checklist = [
-		[
-			'Domain',
-			`point ${siteUrl.replace(/^https?:\/\//, '')} at the Vercel project, and check SITE_URL matches it exactly`
-		],
-		[
-			'Sign-in',
-			`sign in at ${siteUrl}/login - a redirect_uri mismatch means the OAuth app callback is wrong`
-		],
-		['Stripe', `send a test event to ${webhookUrl} and confirm a 200 in the Convex logs`],
-		[
-			'Waitlist',
-			`pnpm --filter @super-review/web exec convex run settings:setWaitlistMode '{"enabled":true}' --prod`
-		],
-		[
-			'Desktop',
-			'commit public-key.ts and ship a release built from it, or activation rejects production tokens'
-		],
+		['Domain', `point ${PRODUCTION_SITE_URL.replace(/^https?:\/\//, '')} at the Vercel project`],
 		['Downloads', `the buttons resolve through /api/download against ${RELEASES_REPO}`]
 	];
 	for (const [label, text] of checklist) {
 		console.log(`  ${bold(label.padEnd(11))} ${text}`);
-	}
-
-	const embeddedKids = Object.keys(readDesktopPublicKeys(projectRoot));
-	if (embeddedKids.length > 1) {
-		console.log(
-			`\n${yellow('Note')} the desktop app embeds ${embeddedKids.length} license keys ` +
-				`(${embeddedKids.join(', ')}).\n` +
-				dim('     A shipped build trusts all of them. Drop the dev ones from\n') +
-				dim('     apps/desktop/src/main/license/public-key.ts before a release if you\n') +
-				dim('     want production to be the only issuer it accepts.')
-		);
 	}
 
 	console.log(

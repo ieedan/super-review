@@ -12,7 +12,7 @@
 		handleRepositoryMenuAction,
 		repositoryMenuState
 	} from '@super-review/ui/app-menu-actions';
-	import { actions, licenseBlocked } from '@super-review/ui/store.svelte';
+	import { actions } from '@super-review/ui/store.svelte';
 	import * as Menubar from './ui/menubar';
 	import iconUrl from '../assets/super-review-icon.png';
 
@@ -20,9 +20,6 @@
 
 	const branch = $derived(branchMenuState());
 	const repo = $derived(repositoryMenuState());
-	// Custom Branch / Repository / Help flows need the licensed app shell
-	// (dialogs + store init). Role menus still work on the activation screen.
-	const customMenusEnabled = $derived(!licenseBlocked());
 
 	function chrome(action: WindowChromeAction): void {
 		void window.api.windowControls.perform(action);
@@ -130,21 +127,21 @@
 					branch instead of running a no-op fetch/push. Pull/Fetch stay on
 					hasRemote: how far behind the branch is isn't known until a fetch. -->
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo || !repo.hasRemote || !repo.canPush}
+						disabled={!repo.hasRepo || !repo.hasRemote || !repo.canPush}
 						onSelect={() => handleRepositoryMenuAction('push')}
 					>
 						Push
 						<Menubar.Shortcut>{shortcut(A.push.accelerator)}</Menubar.Shortcut>
 					</Menubar.Item>
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo || !repo.hasRemote}
+						disabled={!repo.hasRepo || !repo.hasRemote}
 						onSelect={() => handleRepositoryMenuAction('pull')}
 					>
 						Pull
 						<Menubar.Shortcut>{shortcut(A.pull.accelerator)}</Menubar.Shortcut>
 					</Menubar.Item>
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo || !repo.hasRemote}
+						disabled={!repo.hasRepo || !repo.hasRemote}
 						onSelect={() => handleRepositoryMenuAction('fetch')}
 					>
 						Fetch
@@ -152,7 +149,7 @@
 					</Menubar.Item>
 					<Menubar.Separator />
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo}
+						disabled={!repo.hasRepo}
 						onSelect={() => handleRepositoryMenuAction('remove')}
 					>
 						Remove…
@@ -160,7 +157,7 @@
 					</Menubar.Item>
 					<Menubar.Separator />
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo || !repo.hasGithub}
+						disabled={!repo.hasRepo || !repo.hasGithub}
 						onSelect={() => handleRepositoryMenuAction('viewOnGithub')}
 					>
 						View on GitHub
@@ -168,7 +165,7 @@
 					</Menubar.Item>
 					{#if repo.terminalLabel}
 						<Menubar.Item
-							disabled={!customMenusEnabled || !repo.hasRepo}
+							disabled={!repo.hasRepo}
 							onSelect={() => handleRepositoryMenuAction('openInTerminal')}
 						>
 							Open in {repo.terminalLabel}
@@ -176,7 +173,7 @@
 						</Menubar.Item>
 					{/if}
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo}
+						disabled={!repo.hasRepo}
 						onSelect={() => handleRepositoryMenuAction('showInFinder')}
 					>
 						{repo.revealLabel}
@@ -184,7 +181,7 @@
 					</Menubar.Item>
 					{#if repo.editorLabel}
 						<Menubar.Item
-							disabled={!customMenusEnabled || !repo.hasRepo}
+							disabled={!repo.hasRepo}
 							onSelect={() => handleRepositoryMenuAction('openInEditor')}
 						>
 							Open in {repo.editorLabel}
@@ -193,7 +190,7 @@
 					{/if}
 					<Menubar.Separator />
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo || !repo.hasGithub}
+						disabled={!repo.hasRepo || !repo.hasGithub}
 						onSelect={() => handleRepositoryMenuAction('createIssue')}
 					>
 						Create Issue on GitHub
@@ -201,13 +198,13 @@
 					</Menubar.Item>
 					<Menubar.Separator />
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo}
+						disabled={!repo.hasRepo}
 						onSelect={() => handleRepositoryMenuAction('cleanupBranches')}
 					>
 						Clean Up Local Branches…
 					</Menubar.Item>
 					<Menubar.Item
-						disabled={!customMenusEnabled || !repo.hasRepo}
+						disabled={!repo.hasRepo}
 						onSelect={() => handleRepositoryMenuAction('settings')}
 					>
 						Repository Settings…
@@ -219,7 +216,7 @@
 				<Menubar.Trigger>Branch</Menubar.Trigger>
 				<Menubar.Content>
 					<Menubar.Item
-						disabled={!customMenusEnabled || !branch.hasRepo}
+						disabled={!branch.hasRepo}
 						onSelect={() => handleBranchMenuAction('newBranch')}
 					>
 						New Branch…
@@ -227,7 +224,7 @@
 					</Menubar.Item>
 					<Menubar.Separator />
 					<Menubar.Item
-						disabled={!customMenusEnabled || !branch.hasRepo || branch.onDefaultBranch}
+						disabled={!branch.hasRepo || branch.onDefaultBranch}
 						onSelect={() => handleBranchMenuAction('updateFromDefault')}
 					>
 						Update from {branch.defaultBranch}
@@ -235,14 +232,14 @@
 					</Menubar.Item>
 					{#if branch.hasUpstream}
 						<Menubar.Item
-							disabled={!customMenusEnabled || !branch.hasRepo}
+							disabled={!branch.hasRepo}
 							onSelect={() => handleBranchMenuAction('updateFromUpstream')}
 						>
 							Update from upstream/{branch.defaultBranch}
 						</Menubar.Item>
 					{/if}
 					<Menubar.Item
-						disabled={!customMenusEnabled || !branch.hasRepo || branch.onDefaultBranch}
+						disabled={!branch.hasRepo || branch.onDefaultBranch}
 						onSelect={() => handleBranchMenuAction('deleteBranch')}
 					>
 						Delete Branch…
@@ -250,7 +247,7 @@
 					</Menubar.Item>
 					<Menubar.Separator />
 					<Menubar.Item
-						disabled={!customMenusEnabled || !branch.hasRepo || !branch.hasChanges}
+						disabled={!branch.hasRepo || !branch.hasChanges}
 						onSelect={() => handleBranchMenuAction('discardAll')}
 					>
 						Discard All Changes…
@@ -258,17 +255,14 @@
 					</Menubar.Item>
 					<Menubar.Separator />
 					<Menubar.Item
-						disabled={!customMenusEnabled || !branch.hasRepo || branch.onDefaultBranch}
+						disabled={!branch.hasRepo || branch.onDefaultBranch}
 						onSelect={() => handleBranchMenuAction('previewPR')}
 					>
 						Preview Pull Request
 						<Menubar.Shortcut>{shortcut(A.previewPR.accelerator)}</Menubar.Shortcut>
 					</Menubar.Item>
 					<Menubar.Item
-						disabled={!customMenusEnabled ||
-							!branch.hasRepo ||
-							!branch.hasGithub ||
-							branch.onDefaultBranch}
+						disabled={!branch.hasRepo || !branch.hasGithub || branch.onDefaultBranch}
 						onSelect={() => handleBranchMenuAction('createPR')}
 					>
 						{branch.branchPRNumber
@@ -297,10 +291,7 @@
 			<Menubar.Menu>
 				<Menubar.Trigger>Help</Menubar.Trigger>
 				<Menubar.Content>
-					<Menubar.Item
-						disabled={!customMenusEnabled}
-						onSelect={() => actions.openFeedbackDialog()}
-					>
+					<Menubar.Item onSelect={() => actions.openFeedbackDialog()}>
 						Send Feedback…
 						<Menubar.Shortcut>{shortcut(A.sendFeedback.accelerator)}</Menubar.Shortcut>
 					</Menubar.Item>

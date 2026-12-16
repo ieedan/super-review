@@ -8,8 +8,7 @@
 // The releases repo is private, so GitHub's public
 // `releases/latest/download/<name>` endpoint 404s for anyone without repo
 // access. Links therefore point at our own /api/download/<os> route, which
-// checks the visitor is signed in and redirects to a signed asset URL. See
-// src/routes/api/download/[os]/+server.ts.
+// redirects to a signed asset URL. See src/routes/api/download/[os]/+server.ts.
 
 export const REPO = 'ieedan/super-review';
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
@@ -23,7 +22,7 @@ export interface Download {
 	arch: string;
 	/** Stable asset filename, matched against the latest release's assets. */
 	filename: string;
-	/** Auth-gated proxy link that resolves to the latest release's asset. */
+	/** Proxy link that resolves to the latest release's asset. */
 	url: string;
 }
 

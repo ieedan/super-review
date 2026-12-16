@@ -163,7 +163,6 @@ import { detectEditors, detectTerminals, openInEditor, openInTerminal } from './
 import { getNpmPackageInfo } from './npm-service.js';
 import { getWorkspaceCatalogs, getWorkspacePackage } from './workspace-service.js';
 import * as gh from './github-service.js';
-import { registerLicenseIpc } from './license/ipc.js';
 import { submitFeedback } from './feedback-service.js';
 import {
 	clearSessions,
@@ -562,9 +561,6 @@ async function refreshRepoInfoInBackground(repoPath: string, previous: RepoInfo)
 }
 
 export function registerIpc(): void {
-	// ─── Licensing ─────────────────────────────────────────────────────────
-	registerLicenseIpc();
-
 	// ─── Repos ─────────────────────────────────────────────────────────────
 	ipcMain.handle('repos:list', async (): Promise<RepoInfo[]> => listRepos());
 

@@ -1,5 +1,13 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
 	"buildCommand": "pnpm vercel:deploy",
-	"installCommand": "pnpm install"
+	"installCommand": "pnpm install",
+	"redirects": [
+		{
+			"source": "/:path(pricing|login|dashboard|invite|join|activate)",
+			"destination": "/#download",
+			"permanent": false
+		},
+		{ "source": "/checkout/:path*", "destination": "/#download", "permanent": false }
+	]
 }

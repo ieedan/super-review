@@ -2150,66 +2150,6 @@ export interface GithubAuthError {
 	reason: 'revoked' | 'sso' | 'scope';
 }
 
-// --- Licensing ---------------------------------------------------------------
-// The plan claim carried by a signed license token.
-export type LicensePlan = 'trial' | 'lifetime';
-
-// Why the app is locked. `offline_expired`: the cached token expired and the
-// server was unreachable. `clock_rollback`: the system clock ran backwards, so
-// the cached token can't be trusted until an online check. The rest mirror the
-// server's denial reasons.
-export type LicenseLockReason =
-	// The account is on the beta waitlist but has not been accepted yet. Only
-	// possible while the server has waitlist mode on.
-	| 'waitlist'
-	| 'trial_expired'
-	| 'suspended'
-	| 'offline_expired'
-	| 'revoked'
-	| 'fingerprint_mismatch'
-	| 'clock_rollback';
-
-// Display identity of the license holder, carried in the signed token so the
-// desktop can show the account the license actually belongs to.
-export interface LicenseHolder {
-	name?: string;
-	email?: string;
-	avatarUrl?: string;
-}
-
-// The main process's authoritative license state. The renderer mirrors this but
-// never decides on it — the IPC gate reads the main-process copy.
-export type LicenseState =
-	| { state: 'unlicensed' }
-	| { state: 'activating' }
-	| {
-			state: 'licensed';
-			plan: LicensePlan;
-			status: 'active' | 'trialing';
-			// Present while trialing: ms epoch the trial ends.
-			trialEndsAt?: number;
-			// ms epoch the perpetual license was purchased.
-			// Display only — drives "Active since" on the license card.
-			activeSince?: number;
-			// Who the license belongs to. Comes from the server (the desktop's local
-			// GitHub sign-ins are a separate thing and often a different account).
-			holder?: LicenseHolder;
-			// ms epoch the cached token expires — the offline budget runs out here.
-			offlineExpiresAt: number;
-	  }
-	| { state: 'locked'; reason: LicenseLockReason };
-
-// Status of an in-progress device-code activation, polled by the renderer.
-// `waiting` carries the user code to display and the URL where it is entered;
-// the main process polls the server in the background until the browser side is
-// approved or denied.
-export type ActivationStatus =
-	| { state: 'idle' }
-	| { state: 'waiting'; userCode: string; verificationUri: string }
-	| { state: 'success'; license: LicenseState }
-	| { state: 'denied' } // the user rejected the request in the browser
-	| { state: 'error'; message: string };
-
 // Live state of the electron-updater background update, pushed from the main
 // process to the renderer (updater:status) and mirrored in the app store. Drives
 // the update toast: `downloading` shows a progress bar, `downloaded` shows the
@@ -2230,32 +2170,6 @@ export type UpdateStatus =
 	  }
 	| { state: 'downloaded'; version: string }
 	| { state: 'error'; message: string };
-
-// The decoded claims of a license token (post-signature-verify). Field names
-// match the JWT payload the web app signs.
-export interface LicenseClaims {
-	// Standard JWT claims.
-	sub: string; // userId
-	aud: string;
-	iss: string;
-	iat: number; // seconds
-	exp: number; // seconds
-	// App claims.
-	lic: string; // licenseId
-	dev: string; // deviceId
-	plan: LicensePlan;
-	sta: 'active' | 'trialing';
-	fp: string; // sha256(machineFingerprint)
-	tex: number | null; // display expiry (trialEndsAt, or null for perpetual)
-	// ms epoch the paid plan started. Optional so tokens minted before this claim
-	// existed still parse (an older cached token just won't show "Active since").
-	since?: number | null;
-	// Holder display identity (name / email / avatar). Optional for the same
-	// backward-compatibility reason as `since`.
-	hn?: string | null;
-	he?: string | null;
-	hi?: string | null;
-}
 
 // Trimmed npm-registry metadata for a single package, surfaced in the diff
 // viewer's package.json hover cards. The full registry document is large (it
@@ -2424,23 +2338,6 @@ export interface PrefsChange {
 
 export interface PreloadAPI {
 	platform: AppPlatform;
-	license: {
-		getStatus(): Promise<LicenseState>;
-		// Requests a device code from the server and opens the browser to the
-		// activation page. Returns the user code to display and where to enter it.
-		startActivation(): Promise<{ userCode: string; verificationUri: string }>;
-		pollActivation(): Promise<ActivationStatus>;
-		cancelActivation(): Promise<void>;
-		// Re-open the browser verification page for the in-progress activation.
-		openVerification(): Promise<void>;
-		// Force an immediate online revalidation (e.g. after "I've subscribed").
-		recheck(): Promise<LicenseState>;
-		signOut(): Promise<void>;
-		openPricing(): Promise<void>;
-		// Opens the web dashboard, where the license, billing, and activated
-		// devices are managed.
-		openDashboard(): Promise<void>;
-	};
 	updater: {
 		// The running app's version (e.g. "0.1.27"), shown in the Updates settings
 		// tab so the user can see what they're on.
@@ -3081,10 +2978,9 @@ export interface PreloadAPI {
 		getWorkspacePackage(repoId: string, name: string): Promise<WorkspacePackageResult>;
 	};
 	feedback: {
-		// Send feedback to the Super Review backend. No GitHub account or license
-		// is required; the device token is attached when there is one, purely so
-		// the report can be attributed. App version + OS are added in the main
-		// process. Rejects with a readable message the dialog shows inline.
+		// Send feedback to the Super Review backend. No GitHub account is
+		// required. App version + OS are added in the main process. Rejects with a
+		// readable message the dialog shows inline.
 		submit(input: FeedbackInput): Promise<FeedbackResult>;
 	};
 	shell: {
@@ -3208,9 +3104,6 @@ export interface PreloadAPI {
 		// A background refresh replaced an account's cached repository listing.
 		// Lets an open clone picker swap in the fresh list. Returns an unsubscribe fn.
 		onGithubReposUpdated(handler: (update: RepoListUpdate) => void): () => void;
-		// Live license-state changes pushed by the main process (activation
-		// completes, revalidation flips status, etc.). Returns an unsubscribe fn.
-		onLicenseChanged(handler: (state: LicenseState) => void): () => void;
 		// Live prefs changes pushed by the main process: settings.json edited
 		// externally, or a settings file imported/reset. Returns an unsubscribe fn.
 		onPrefsChanged(handler: (change: PrefsChange) => void): () => void;

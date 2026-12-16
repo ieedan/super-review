@@ -4,7 +4,7 @@
 // A server-side token (GITHUB_RELEASES_TOKEN, read scope) lets us resolve the
 // latest release and hand out GitHub's short-lived signed object URLs instead.
 //
-// Shared by the auth-gated manual downloads (/api/download/[os]) and the
+// Shared by the manual downloads (/api/download/[os]) and the
 // electron-updater feed (/api/update/[file]). Server-only: never import from a
 // module that also runs in the browser, or the token handling ships to clients.
 

@@ -14,7 +14,7 @@ pnpm monorepo (`pnpm@11.7.0`, Node >= 24). Workspaces are `apps/*` and
 ```
 apps/
   desktop/   Electron app (the product) — electron-vite, Svelte 5 renderer
-  web/       SvelteKit marketing site + licensing backend (Convex, better-auth, Stripe)
+  web/       SvelteKit marketing site + downloads, update feed, and feedback backend
 packages/
   core/       Node-only session + git layer; shared by the CLI and the desktop main process
   ui/         @super-review/ui — Svelte renderer components, stores, diff/find logic
@@ -41,10 +41,9 @@ Electron + electron-vite, with the standard three-config split:
 ### apps/web — `@super-review/web`
 
 SvelteKit 2 site (Vercel adapter) for the landing/download page, plus the
-licensing backend and account dashboard: Convex database, better-auth GitHub
-sign-in, Stripe billing, and the desktop-facing license API. Imports the
-**real** `@super-review/ui` components. Convex functions live in
-`src/lib/convex/`.
+`/api/download` and `/api/update` proxies for the private release assets and the
+in-app feedback endpoint (Convex). Imports the **real** `@super-review/ui`
+components. Convex functions live in `src/lib/convex/`.
 
 ### packages/core — `@super-review/core`
 

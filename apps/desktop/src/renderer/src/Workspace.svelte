@@ -350,8 +350,6 @@
 	});
 
 	onMount(() => {
-		// LicensedApp only mounts when licensed, so mounting IS the gate — call
-		// full init here. The store skips if mainInitCompleted already.
 		void actions.init();
 
 		const offRepoChanged = window.api.events.onRepoChanged((repo) => {

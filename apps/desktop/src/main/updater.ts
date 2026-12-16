@@ -4,7 +4,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 // destructure.
 import electronUpdater from 'electron-updater';
 import type { UpdateStatus } from '@shared/types.js';
-import { webBase } from './license/service.js';
+import { webBase } from './web-base.js';
 
 const { autoUpdater } = electronUpdater;
 

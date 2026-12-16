@@ -5,8 +5,7 @@ import { env } from '../env.convex';
 /**
  * Outbound notifications to Discord.
  *
- * Same contract as the Loops emails in email.ts: these run as scheduled actions
- * after the database write has committed, so a failure is logged and swallowed
+ * These run as scheduled actions after the database write has committed, so a failure is logged and swallowed
  * rather than thrown. The feedback row is already durable; the webhook is only
  * how it reaches you promptly. With no bot configured the whole payload is
  * logged to the Convex console instead, so local dev needs no Discord setup at
@@ -65,25 +64,13 @@ export const postFeedback = internalAction({
 		platform: v.string(),
 		osRelease: v.string(),
 		arch: v.optional(v.string()),
-		electronVersion: v.optional(v.string()),
-		reporterName: v.optional(v.string()),
-		reporterEmail: v.optional(v.string()),
-		reporterImage: v.optional(v.string()),
-		plan: v.optional(v.string()),
-		status: v.optional(v.string())
+		electronVersion: v.optional(v.string())
 	},
 	handler: async (_ctx, args) => {
 		const { label, color } = CATEGORIES[args.category];
 
 		const fields: { name: string; value: string; inline?: boolean }[] = [
 			{ name: 'Category', value: label, inline: true },
-			{
-				name: 'Plan',
-				// An anonymous report has no license to describe, and saying so is
-				// more useful than an empty field.
-				value: args.plan ? `${args.plan} (${args.status})` : 'not signed in',
-				inline: true
-			},
 			{ name: 'App', value: clip(args.appVersion, MAX_FIELD_VALUE), inline: true },
 			{
 				name: 'System',
@@ -121,23 +108,17 @@ export const postFeedback = internalAction({
 			}
 		}
 
-		// The reply-to the reporter typed, which may differ from their account
-		// email, so both can be worth having.
-		if (args.email && args.email !== args.reporterEmail) {
+		if (args.email) {
 			fields.push({ name: 'Reply to', value: clip(args.email, MAX_FIELD_VALUE), inline: false });
 		}
 
 		const embed = {
-			author: {
-				name: clip(args.reporterName ?? args.reporterEmail ?? 'Anonymous', 250),
-				...(args.reporterImage ? { icon_url: args.reporterImage } : {})
-			},
 			title: clip(args.title, MAX_TITLE),
 			description: clip(args.body, MAX_DESCRIPTION),
 			color,
 			fields,
 			// The row id is what you search Convex by when you need the untruncated
-			// body or the reporter's license.
+			// body.
 			footer: { text: args.feedbackId }
 		};
 

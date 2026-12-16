@@ -23,9 +23,8 @@ export const prerender = false;
 //     short-lived signed object URL, exactly like /api/download/[os], so the
 //     ~100MB binary never streams through this function.
 //
-// Deliberately public (no auth): electron-updater runs with no session, and the
-// installers are license-gated inside the app anyway. Differential downloads
-// are disabled on the client (see updater.ts), so only the manifest + one full
+// Public (no auth), like the downloads. Differential downloads are disabled on
+// the client (see updater.ts), so only the manifest + one full
 // artifact are ever requested per update.
 
 // electron-updater only ever asks for the manifest files and named release

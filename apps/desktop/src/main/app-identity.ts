@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import path from 'node:path';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 
 /**
  * App identity: the name the OS shows us under, and the directory our state
@@ -12,13 +12,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
  * ES imports evaluate before the importer's body, so this is the only window
  * where setPath still has any effect.
  *
- * Dev and packaged builds get different names on purpose. Releases carry the
- * Developer ID signature and dev builds are ad-hoc signed, and macOS binds
- * keychain ACLs to the signing identity. safeStorage (store.ts, for the license
- * device token) names its key item after app.getName(), so while both builds
- * answered to "Super Review" they fought over one item: whichever created it
- * owned it, and the other one raised an "allow access to your keychain" prompt
- * on every launch. Separate names mean separate key items and no prompts.
+ * Dev and packaged builds get different names on purpose, so a dev window and an
+ * installed app never share state. macOS also binds keychain ACLs to the signing
+ * identity, which differs between the two.
  */
 
 const isDev = !app.isPackaged;
@@ -38,7 +34,7 @@ app.setName(isDev ? 'Super Review Dev' : 'Super Review');
 // Pin the location explicitly. The rename above happens early enough to drag the
 // default userData along with it, and for a packaged build that would silently
 // point an update at an empty directory: installs would come back with no repos,
-// no accounts and no license. Packaged builds stay exactly where they are; only
+// no accounts. Packaged builds stay exactly where they are; only
 // dev moves.
 if (isDev) seedDevDir(sharedDir, devDir);
 
@@ -47,10 +43,7 @@ app.setPath('userData', isDev ? devDir : sharedDir);
 /**
  * One-time seed for a dev build that has never run under its own directory: copy
  * the config it used to share with the packaged build, so moving out doesn't
- * drop the repos and preferences already set up there. The license slice is left
- * behind deliberately, since its device token is encrypted against the other
- * build's keychain item, which is the thing we're separating from. Dev starts
- * unlicensed and can activate on its own.
+ * drop the repos and preferences already set up there.
  */
 function seedDevDir(from: string, to: string): void {
 	// Keyed on the files, not on the directory: Electron creates userData for us
@@ -61,12 +54,7 @@ function seedDevDir(from: string, to: string): void {
 	try {
 		mkdirSync(to, { recursive: true });
 		const sourceConfig = path.join(from, 'super-review.json');
-		if (existsSync(sourceConfig)) {
-			const parsed = JSON.parse(readFileSync(sourceConfig, 'utf8')) as Record<string, unknown>;
-			delete parsed['license'];
-			// Matches conf's own serializer, so the file stays diffable by hand.
-			writeFileSync(config, JSON.stringify(parsed, null, '\t'));
-		}
+		if (existsSync(sourceConfig)) copyFileSync(sourceConfig, config);
 		const sourceSettings = path.join(from, 'settings.json');
 		if (existsSync(sourceSettings) && !existsSync(settings)) copyFileSync(sourceSettings, settings);
 	} catch {

@@ -1,14 +1,7 @@
 <script lang="ts">
 	import { Button } from '@super-review/ui/components/ui/button';
-	import { page } from '$app/state';
-	import { waitlistModeFrom } from '$lib/entitlement';
-	import WaitlistForm from './WaitlistForm.svelte';
 
 	const screenshot: string | null = '/app-preview.webp';
-
-	// Pre-launch the hero collects emails instead of pointing at pricing. Driven
-	// by the Convex settings row loaded in the marketing layout, so it flips live.
-	const waitlistMode = $derived(waitlistModeFrom(page.data.settings));
 </script>
 
 <main class="pb-16 pt-10 sm:pb-20 sm:pt-14">
@@ -33,17 +26,7 @@
 				class="reveal mt-8 flex w-full max-w-md items-center justify-center gap-3 lg:justify-start"
 				style="animation-delay: 240ms"
 			>
-				{#if waitlistMode}
-					<WaitlistForm align="start" />
-				{:else}
-					<Button href="/#pricing" class="h-11 rounded-xl px-6">Get Super Review</Button>
-					<a
-						href="/login"
-						class="border-line text-muted-foreground hover:text-fg inline-flex h-11 items-center rounded-xl border px-6 text-sm font-semibold transition-colors"
-					>
-						Sign in
-					</a>
-				{/if}
+				<Button href="/#download" class="h-11 rounded-xl px-6">Download for free</Button>
 			</div>
 		</div>
 	</div>

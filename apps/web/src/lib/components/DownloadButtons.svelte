@@ -5,14 +5,6 @@
 	import { DOWNLOADS, detectOS, type OS } from '$lib/releases';
 	import OsIcon from '$lib/components/OsIcon.svelte';
 
-	let {
-		showHeading = true
-	}: {
-		// The dashboard settings tab already labels this panel, so the page can
-		// drop the redundant heading while other surfaces keep it.
-		showHeading?: boolean;
-	} = $props();
-
 	let detected = $state<OS>('other');
 	onMount(() => {
 		detected = detectOS();
@@ -25,9 +17,6 @@
 </script>
 
 <section class="flex flex-col gap-3">
-	{#if showHeading}
-		<h2 class="font-display text-lg font-semibold">Download</h2>
-	{/if}
 	<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 		{#each tiles as tile (tile.os)}
 			<a

@@ -14,21 +14,6 @@ import { getPrefs, flushStore } from './store.js';
 import { setupWindowChromeIpc, titleBarOverlayFor } from './window-chrome.js';
 import { WINDOW_BOUNDS } from '@shared/types.js';
 import { warmCommitMessageModels } from './commit-message/index.js';
-import { installLicenseIpcGate } from './license/ipc-gate.js';
-import { initLicenseService, startLicenseBackgroundWork } from './license/service.js';
-
-const PROTOCOL = 'super-review';
-
-// Activation is now a device-code flow (the desktop polls the server), so no
-// code is handed back over the protocol. We still register super-review:// and
-// focus the window when it's opened, in case a future flow needs it.
-function handleDeepLink(url: string): void {
-	try {
-		if (new URL(url).protocol === `${PROTOCOL}:`) focusMainWindow();
-	} catch {
-		// not a URL we care about
-	}
-}
 
 function focusMainWindow(): void {
 	const win = BrowserWindow.getAllWindows()[0];
@@ -177,34 +162,13 @@ function setupPermissions(): void {
 	ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission as string));
 }
 
-// Single-instance lock: required so a second launch (including one carrying a
-// deep link on Windows/Linux) is routed to the running instance rather than
-// starting a new one. Behavior change: previously two instances could run.
+// Single-instance lock: a second launch is routed to the running instance rather
+// than starting a new one.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
 	app.quit();
 } else {
-	app.on('second-instance', (_event, argv) => {
-		focusMainWindow();
-		// Windows/Linux deliver the deep link as an argv entry.
-		const link = argv.find((a) => a.startsWith(`${PROTOCOL}://`));
-		if (link) handleDeepLink(link);
-	});
-
-	// macOS delivers deep links via open-url. Registered before ready so a
-	// cold-start link is caught.
-	app.on('open-url', (event, url) => {
-		event.preventDefault();
-		handleDeepLink(url);
-	});
-
-	// Register the custom protocol. In dev (unbundled Electron) we must pass the
-	// exec path + the script arg so the OS can relaunch us for the scheme.
-	if (isDev && process.defaultApp && process.argv.length >= 2) {
-		app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [path.resolve(process.argv[1])]);
-	} else {
-		app.setAsDefaultProtocolClient(PROTOCOL);
-	}
+	app.on('second-instance', () => focusMainWindow());
 
 	void app.whenReady().then(async () => {
 		// macOS shows the dock icon from the app bundle; in dev there's no bundle, so
@@ -214,21 +178,11 @@ if (!gotSingleInstanceLock) {
 			if (!img.isEmpty()) app.dock?.setIcon(img);
 		}
 		setupPermissions();
-		// License state must be resolved and the IPC gate installed BEFORE any
-		// handlers register, so an unlicensed launch can't reach substantive IPC.
-		await initLicenseService();
-		installLicenseIpcGate();
 		registerGitCredentials();
 		registerIpc();
 		setupAppMenu();
 		setupWindowChromeIpc();
 		createWindow();
-		// Windows cold-start deep link arrives in argv.
-		const coldLink = process.argv.find((a) => a.startsWith(`${PROTOCOL}://`));
-		if (coldLink) handleDeepLink(coldLink);
-		startLicenseBackgroundWork();
-		// Updates stay ungated: a lapsed user must still be able to receive the
-		// build that lets them resubscribe (and security patches).
 		initAutoUpdates();
 		// Probe the harness CLIs for their model lists off the critical path, so the
 		// commit-message model picker is already populated by the time it's opened.

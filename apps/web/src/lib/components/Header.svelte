@@ -2,17 +2,6 @@
 	import { onMount } from 'svelte';
 	import { Spring } from 'svelte/motion';
 	import { Button } from '@super-review/ui/components/ui/button';
-	import { page } from '$app/state';
-	import { waitlistModeFrom } from '$lib/entitlement';
-
-	// Comes from the root layout's SSR auth state, so the header renders the right
-	// link on the server instead of flipping after hydration.
-	const signedIn = $derived(page.data.authState?.isAuthenticated ?? false);
-
-	// From the marketing layout's Convex-backed settings. Pre-launch there is
-	// nothing to buy, so the header drops the purchase CTA and keeps sign-in
-	// (existing accounts and the desktop activation flow still work).
-	const waitlistMode = $derived(waitlistModeFrom(page.data.settings));
 
 	const SCROLL_DOWN = 40;
 	const SCROLL_UP = 8;
@@ -59,20 +48,12 @@
 			</span>
 		</a>
 		<div class="flex shrink-0 items-center gap-2 sm:gap-3">
-			<a
-				href={signedIn ? '/dashboard' : '/login'}
-				class="text-muted-foreground hover:text-fg inline-flex items-center px-1 text-xs leading-4 font-semibold transition-colors sm:text-sm sm:leading-5"
+			<Button
+				href="/#download"
+				class="h-8 rounded-lg px-3 text-xs font-semibold sm:h-9 sm:px-4 sm:text-sm"
 			>
-				{signedIn ? 'Dashboard' : 'Sign in'}
-			</a>
-			{#if !waitlistMode}
-				<Button
-					href="/#pricing"
-					class="h-8 rounded-lg px-3 text-xs font-semibold sm:h-9 sm:px-4 sm:text-sm"
-				>
-					Get Super Review
-				</Button>
-			{/if}
+				Download
+			</Button>
 		</div>
 	</header>
 </div>

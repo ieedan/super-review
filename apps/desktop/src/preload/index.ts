@@ -21,7 +21,6 @@ import type {
 	CommitInfo,
 	CommitFileSelection,
 	CommitResult,
-	ActivationStatus,
 	CreateBranchResult,
 	DeleteBranchResult,
 	DeviceFlowStart,
@@ -29,7 +28,6 @@ import type {
 	DiffContext,
 	DiffData,
 	FileSymbolRefs,
-	LicenseState,
 	DiffLineContextMenuAction,
 	EditorKind,
 	FeedbackInput,
@@ -95,76 +93,14 @@ import type {
 	UserPrefs,
 	WindowChromeAction
 } from '@shared/types.js';
-import { isLicenseAllowedChannel, LicenseGateError } from '@shared/license-ipc.js';
-
-// Live mirror of main-process unlock state. Seeded before the API is exposed and
-// kept in sync via license:changed + license status invokes so gated invokes
-// never hit main while locked (avoids Electron's "Error invoking remote
-// method..." wrapper).
-let unlocked = false;
-
-function applyLicenseState(state: LicenseState): void {
-	unlocked = state.state === 'licensed';
-}
-
-ipcRenderer.on('license:changed', (_e, state: LicenseState) => {
-	applyLicenseState(state);
-});
 
 function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
-	if (!isLicenseAllowedChannel(channel) && !unlocked) {
-		return Promise.reject(new LicenseGateError());
-	}
-	const result = ipcRenderer.invoke(channel, ...args);
-	// Keep the unlock flag in lockstep with any license status the renderer
-	// fetches, so LicensedApp's first gated calls aren't soft-rejected while
-	// the fire-and-forget seed is still in flight.
-	if (channel === 'license:getStatus' || channel === 'license:recheck') {
-		return result.then((state) => {
-			applyLicenseState(state as LicenseState);
-			return state;
-		});
-	}
-	if (channel === 'license:pollActivation') {
-		return result.then((status) => {
-			const s = status as ActivationStatus;
-			if (s.state === 'success') applyLicenseState(s.license);
-			return status;
-		});
-	}
-	if (channel === 'license:signOut') {
-		return result.then((value) => {
-			unlocked = false;
-			return value;
-		});
-	}
-	return result;
+	return ipcRenderer.invoke(channel, ...args);
 }
-
-// Fire-and-forget seed; license:* is always allowed. Until this lands, unlocked
-// stays false so any early gated invoke soft-rejects instead of racing main.
-void ipcRenderer.invoke('license:getStatus').then((state: LicenseState) => {
-	applyLicenseState(state);
-});
 
 const api: PreloadAPI = {
 	platform:
 		process.platform === 'darwin' ? 'darwin' : process.platform === 'win32' ? 'win32' : 'linux',
-	license: {
-		getStatus: () => invoke('license:getStatus') as Promise<LicenseState>,
-		startActivation: () =>
-			invoke('license:startActivation') as Promise<{
-				userCode: string;
-				verificationUri: string;
-			}>,
-		pollActivation: () => invoke('license:pollActivation') as Promise<ActivationStatus>,
-		cancelActivation: () => invoke('license:cancelActivation') as Promise<void>,
-		openVerification: () => invoke('license:openVerification') as Promise<void>,
-		recheck: () => invoke('license:recheck') as Promise<LicenseState>,
-		signOut: () => invoke('license:signOut') as Promise<void>,
-		openPricing: () => invoke('license:openPricing') as Promise<void>,
-		openDashboard: () => invoke('license:openDashboard') as Promise<void>
-	},
 	updater: {
 		getVersion: () => invoke('updater:getVersion') as Promise<string>,
 		getStatus: () => invoke('updater:getStatus') as Promise<UpdateStatus>,
@@ -672,11 +608,6 @@ const api: PreloadAPI = {
 			const listener = (_e: Electron.IpcRendererEvent, update: RepoListUpdate) => handler(update);
 			ipcRenderer.on('github:repos-updated', listener);
 			return () => ipcRenderer.off('github:repos-updated', listener);
-		},
-		onLicenseChanged(handler) {
-			const listener = (_e: Electron.IpcRendererEvent, state: LicenseState) => handler(state);
-			ipcRenderer.on('license:changed', listener);
-			return () => ipcRenderer.off('license:changed', listener);
 		},
 		onPrefsChanged(handler) {
 			const listener = (_e: Electron.IpcRendererEvent, change: PrefsChange) => handler(change);

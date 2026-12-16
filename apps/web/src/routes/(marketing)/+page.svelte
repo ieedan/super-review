@@ -7,17 +7,10 @@
 	import PullQuote from '$lib/components/PullQuote.svelte';
 	import SectionHeading from '$lib/components/SectionHeading.svelte';
 	import FeatureSection from '$lib/components/FeatureSection.svelte';
-	import Pricing from '$lib/components/Pricing.svelte';
-	import WaitlistForm from '$lib/components/WaitlistForm.svelte';
+	import DownloadButtons from '$lib/components/DownloadButtons.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import DemoPlaceholder from '$lib/components/DemoPlaceholder.svelte';
 	import { MARK_AS_SEEN_FILES, COMMENTS_FILE, SEED_COMMENT } from '$lib/demo/mock-data';
-	import { waitlistModeFrom } from '$lib/entitlement';
-
-	let { data } = $props();
-
-	// Pre-launch the pricing section is replaced by a second waitlist prompt.
-	const waitlistMode = $derived(waitlistModeFrom(data.settings));
 
 	// The interactive demos embed the real desktop components, whose module graph
 	// (Pierre, a syntax highlighter, DOMPurify) can't be server-rendered. Load them
@@ -137,17 +130,14 @@
 		</div>
 	</section>
 
-	{#if !waitlistMode}
-		<Pricing revealDelay={1760} />
-	{:else}
-		<section class="border-line flex flex-col items-center gap-6 border-t pb-24 pt-20">
-			<SectionHeading
-				title="Be there on day one."
-				description="Leave your email and we'll tell you the moment Super Review is ready."
-			/>
-			<div class="w-full max-w-md"><WaitlistForm /></div>
-		</section>
-	{/if}
+	<section id="download" class="border-line flex flex-col items-center gap-10 border-t pt-20 pb-24">
+		<SectionHeading
+			title="Free to use."
+			description="Download Super Review and start reading your diffs."
+			titleClass="text-3xl sm:text-4xl"
+		/>
+		<div class="w-full max-w-xl"><DownloadButtons /></div>
+	</section>
 
 	<Footer />
 </div>
