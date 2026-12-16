@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { Command as CommandPrimitive } from 'bits-ui';
+	import { resource } from 'runed';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Cloud from '@lucide/svelte/icons/cloud';
 	import Eye from '@lucide/svelte/icons/eye';
@@ -230,61 +230,86 @@
 		return m ? Number(m[1]) : null;
 	});
 
-	// The list only holds the pages loaded so far, so a number search for an
-	// older PR would come up empty. When the number isn't among the loaded PRs,
-	// look it up on GitHub directly (debounced so typing "2655" doesn't fire a
-	// request per keystroke). Keyed by repo, PR source, and number so an answer
-	// never leaks across any of them.
-	let lookup = $state<{ key: string; pr: PRSummary | null } | null>(null);
-	const lookupKey = $derived.by(() => {
-		const number = searchedPRNumber;
-		const repoId = app.activeRepo?.id;
-		if (tab !== 'prs' || number === null || !repoId) return null;
-		if (app.prs.some((p) => p.number === number)) return null;
-		return `${repoId}:${app.prsSource}:${number}`;
-	});
-	const foundPR = $derived(lookupKey !== null && lookup?.key === lookupKey ? lookup.pr : null);
-	const lookingUpPR = $derived(lookupKey !== null && lookup?.key !== lookupKey);
-	$effect(() => {
-		const key = lookupKey;
-		const number = searchedPRNumber;
-		if (key === null || number === null || untrack(() => lookup?.key) === key) return;
-		const timer = setTimeout(async () => {
-			const pr = await actions.findPR(number);
-			// Drop a stale answer if the query, repo, or source moved on meanwhile.
-			if (lookupKey === key) lookup = { key, pr };
-		}, 250);
-		return () => clearTimeout(timer);
-	});
-
-	// PR rows, filtered by title / number / author / branch. A trailing
-	// `loadMore` sentinel row is appended whenever more pages remain — once it
-	// scrolls into view it triggers the next fetch.
-	type PRRow = { kind: 'pr'; pr: PRSummary } | { kind: 'loadMore' };
-	const prRows = $derived.by(() => {
-		const needle = filter
+	const prNeedle = $derived(
+		filter
 			.trim()
 			.toLowerCase()
-			.replace(/^#(?=\d)/, '');
-		const matches = (p: PRSummary): boolean =>
-			needle === '' ||
-			p.title.toLowerCase().includes(needle) ||
-			String(p.number).includes(needle) ||
-			p.author.toLowerCase().includes(needle) ||
-			p.headRef.toLowerCase().includes(needle);
-		const matched = app.prs.filter(matches);
-		// An exact number match (loaded, or fetched by the lookup above) leads the list.
-		const exactNumber = searchedPRNumber;
-		const exact =
-			exactNumber === null
-				? null
-				: (matched.find((p) => p.number === exactNumber) ??
-					(foundPR?.number === exactNumber ? foundPR : null));
+			.replace(/^#(?=\d)/, '')
+	);
+
+	function matchesPR(p: PRSummary): boolean {
+		return (
+			prNeedle === '' ||
+			p.title.toLowerCase().includes(prNeedle) ||
+			String(p.number).includes(prNeedle) ||
+			p.author.toLowerCase().includes(prNeedle) ||
+			p.headRef.toLowerCase().includes(prNeedle)
+		);
+	}
+
+	// The list only holds the pages loaded so far, so also ask GitHub: for the
+	// exact PR when the filter is a number that isn't loaded, otherwise for title
+	// matches. `scope` and `key` keep an answer from leaking across repos, PR
+	// sources, or queries.
+	const search = $derived.by(() => {
+		const repoId = app.activeRepo?.id;
+		const query = filter.trim();
+		const number = searchedPRNumber;
+		if (tab !== 'prs' || !repoId) return null;
+		if (number === null && query.length < 2) return null;
+		if (number !== null && app.prs.some((p) => p.number === number)) return null;
+		const scope = `${repoId}:${app.prsSource}`;
+		return { scope, key: `${scope}:${query}`, query, number };
+	});
+
+	type SearchAnswer = { scope: string; key: string; prs: PRSummary[] };
+
+	// Debounced so typing a query doesn't fire a request per keystroke.
+	const answer = resource(
+		() => search?.key,
+		async (_key, _previousKey, { data, signal }): Promise<SearchAnswer | undefined> => {
+			const request = search;
+			if (!request) return data;
+			let prs: PRSummary[];
+			if (request.number === null) {
+				prs = await actions.searchPRs(request.query);
+			} else {
+				const pr = await actions.findPR(request.number);
+				prs = pr ? [pr] : [];
+			}
+			// A newer request has started, so don't let this one overwrite it.
+			signal.throwIfAborted();
+			return { scope: request.scope, key: request.key, prs };
+		},
+		{ debounce: 250 }
+	);
+
+	const searching = $derived(search !== null && answer.current?.key !== search.key);
+
+	// While the next answer is pending, keep the previous one's rows that still
+	// match, so they don't blink out on every keystroke.
+	const remotePRs = $derived.by(() => {
+		const current = answer.current;
+		if (!search || !current || current.scope !== search.scope) return [];
+		return current.key === search.key ? current.prs : current.prs.filter(matchesPR);
+	});
+
+	// PR rows: loaded PRs filtered by title / number / author / branch, followed
+	// by the matches only GitHub knows about. A trailing `loadMore` sentinel row
+	// is appended whenever more pages remain — once it scrolls into view it
+	// triggers the next fetch.
+	type PRRow = { kind: 'pr'; pr: PRSummary } | { kind: 'loadMore' };
+	const prRows = $derived.by(() => {
+		const loaded = app.prs.filter(matchesPR);
+		const loadedNumbers = new Set(loaded.map((p) => p.number));
+		const matched = [...loaded, ...remotePRs.filter((p) => !loadedNumbers.has(p.number))];
+		// An exact number match leads the list.
+		const exact = matched.find((p) => p.number === searchedPRNumber);
 		const ordered = exact ? [exact, ...matched.filter((p) => p !== exact)] : matched;
 		const result: PRRow[] = ordered.map((pr) => ({ kind: 'pr', pr }) as PRRow);
 		// Only offer "load more" for the unfiltered list — paging makes no sense
 		// while a local filter is narrowing what's already fetched.
-		if (app.prsHasMore && needle === '') result.push({ kind: 'loadMore' });
+		if (app.prsHasMore && prNeedle === '') result.push({ kind: 'loadMore' });
 		return result;
 	});
 
@@ -551,12 +576,14 @@
 								<Loader2 class="size-3.5 animate-spin" />
 								Loading pull requests…
 							</div>
-						{:else if prRows.length === 0 && lookingUpPR}
+						{:else if prRows.length === 0 && searching}
 							<div
 								class="flex items-center justify-center gap-2 px-3 py-6 text-xs text-muted-foreground"
 							>
 								<Loader2 class="size-3.5 animate-spin" />
-								Looking up #{searchedPRNumber}…
+								{searchedPRNumber === null
+									? 'Searching GitHub…'
+									: `Looking up #${searchedPRNumber}…`}
 							</div>
 						{:else if prRows.length === 0}
 							<div class="px-3 py-6 text-center text-xs text-muted-foreground">
@@ -611,6 +638,14 @@
 									{/if}
 								{/each}
 							</Command.Group>
+							{#if searching}
+								<div
+									class="flex items-center justify-center gap-2 py-3 text-[10px] text-muted-foreground"
+								>
+									<Loader2 class="size-3 animate-spin" />
+									Searching GitHub…
+								</div>
+							{/if}
 						{/if}
 					</Command.List>
 				{/if}

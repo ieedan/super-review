@@ -1046,6 +1046,85 @@ export async function listPullRequests(
 	return res.data.map(toPRSummary);
 }
 
+// The GraphQL fields that fill a PRSummary, so a title search needs one request
+// rather than a pulls.get per hit.
+const SEARCH_PRS_QUERY = `
+  query ($q: String!, $first: Int!) {
+    search(query: $q, type: ISSUE, first: $first) {
+      nodes {
+        ... on PullRequest {
+          number
+          title
+          body
+          url
+          state
+          isDraft
+          createdAt
+          updatedAt
+          authorAssociation
+          maintainerCanModify
+          author { login avatarUrl }
+          headRefName
+          headRefOid
+          baseRefName
+          baseRefOid
+          headRepository { name url owner { login } }
+          repository { name owner { login } }
+        }
+      }
+    }
+  }`;
+
+// Find PRs whose title contains the query's words, across the repo's whole
+// history (the paged list only holds what has been scrolled into view). Each
+// word is quoted so that typing something like "is:closed" or "repo:x/y" is
+// matched as text instead of changing what is searched.
+export async function searchPullRequests(
+	owner: string,
+	repo: string,
+	query: string,
+	accountId?: string | null
+): Promise<PRSummary[]> {
+	const terms = query
+		.slice(0, 200)
+		.split(/\s+/)
+		.map((term) => term.replace(/["\\]/g, ''))
+		.filter(Boolean)
+		.map((term) => `"${term}"`);
+	if (terms.length === 0) return [];
+	const o = octokit(resolveAccount(accountId));
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const res: any = await o.graphql(SEARCH_PRS_QUERY, {
+		q: `repo:${owner}/${repo} is:pr in:title ${terms.join(' ')}`,
+		first: PR_PAGE_SIZE
+	});
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	return res.search.nodes.map((pr: any) => ({
+		number: pr.number,
+		title: pr.title,
+		body: pr.body ?? '',
+		author: pr.author?.login ?? 'unknown',
+		authorAvatarUrl: pr.author?.avatarUrl ?? '',
+		authorAssociation: pr.authorAssociation,
+		headRef: pr.headRefName,
+		baseRef: pr.baseRefName,
+		headSha: pr.headRefOid,
+		baseSha: pr.baseRefOid,
+		url: pr.url,
+		draft: pr.isDraft,
+		updatedAt: pr.updatedAt,
+		createdAt: pr.createdAt,
+		state: pr.state === 'OPEN' ? 'open' : 'closed',
+		merged: pr.state === 'MERGED',
+		headRepoCloneUrl: pr.headRepository ? `${pr.headRepository.url}.git` : undefined,
+		headRepoOwner: pr.headRepository?.owner.login,
+		headRepoName: pr.headRepository?.name,
+		maintainerCanModify: pr.maintainerCanModify,
+		repoOwner: pr.repository.owner.login,
+		repoName: pr.repository.name
+	}));
+}
+
 // Users the composer can @-mention. `issues.listAssignees` returns the repo's
 // assignable users (collaborators plus org members GitHub allows assigning) and,
 // unlike `repos.listCollaborators`, works with plain read access — the closest

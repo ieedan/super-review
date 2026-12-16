@@ -6041,6 +6041,18 @@ export const actions = {
 		}
 	},
 
+	// Search the titles of every PR in the repo the list is showing, for the
+	// matches that sit beyond the loaded pages. Resolves empty on failure so the
+	// picker keeps showing its local matches.
+	async searchPRs(query: string): Promise<PRSummary[]> {
+		if (!app.activeRepo) return [];
+		try {
+			return await window.api.github.searchPRs(app.activeRepo.id, query, app.prsSource);
+		} catch {
+			return [];
+		}
+	},
+
 	// Check out the head branch of a PR and land on the Branch tab so its diff
 	// (head vs. the repo's default branch) is shown for review. Fetches from the
 	// upstream when the PR list is currently showing the fork's parent.

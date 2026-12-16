@@ -1426,6 +1426,17 @@ export function registerIpc(): void {
 		}
 	);
 
+	ipcMain.handle(
+		'github:searchPRs',
+		async (_e, repoId: string, query: string, source: PRSource = 'fork'): Promise<PRSummary[]> => {
+			const repo = repoOrThrow(repoId);
+			const owner = source === 'upstream' ? repo.upstreamOwner : repo.githubOwner;
+			const name = source === 'upstream' ? repo.upstreamRepo : repo.githubRepo;
+			if (!owner || !name) return [];
+			return gh.searchPullRequests(owner, name, query, repo.githubAccountId);
+		}
+	);
+
 	// The GitHub repo that mentions/references should resolve against: the
 	// upstream parent for a fork contributing to it, otherwise the repo's own
 	// remote — matching the renderer's `githubHostRepo` and where PR comments are

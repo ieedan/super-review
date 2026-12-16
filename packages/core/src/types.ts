@@ -2667,6 +2667,9 @@ export interface PreloadAPI {
 		pollDeviceFlow(): Promise<DeviceFlowStatus>;
 		cancelDeviceFlow(): Promise<void>;
 		listPRs(repoId: string, page?: number, source?: PRSource): Promise<PRSummary[]>;
+		// PRs in any state whose title matches `query`, including ones older than
+		// the pages `listPRs` has returned so far.
+		searchPRs(repoId: string, query: string, source?: PRSource): Promise<PRSummary[]>;
 		// Users the composer can @-mention for this repo (its assignable users on
 		// the host repo — upstream for a fork, else its own remote). The renderer
 		// filters the returned list client-side as the user types.

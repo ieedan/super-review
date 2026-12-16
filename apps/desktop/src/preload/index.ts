@@ -319,6 +319,8 @@ const api: PreloadAPI = {
 		cancelDeviceFlow: () => invoke('github:cancelDeviceFlow') as Promise<void>,
 		listPRs: (repoId, page, source) =>
 			invoke('github:listPRs', repoId, page, source) as Promise<PRSummary[]>,
+		searchPRs: (repoId, query, source) =>
+			invoke('github:searchPRs', repoId, query, source) as Promise<PRSummary[]>,
 		listMentionableUsers: (repoId) =>
 			invoke('github:listMentionableUsers', repoId) as Promise<MentionableUser[]>,
 		listIssueReferences: (repoId, query) =>
