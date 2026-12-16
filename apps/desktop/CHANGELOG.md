@@ -1,5 +1,11 @@
 # @super-review/desktop
 
+## 0.5.19
+
+### Patch Changes
+
+- [`c7cc4ca`](https://github.com/ieedan/super-review/commit/c7cc4ca32805234b27f80c659a3a59413f00bc0a) Thanks [@ieedan](https://github.com/ieedan)! - Searching the branch picker's Pull Requests tab by title now finds pull requests that aren't loaded in the list yet.
+
 ## 0.5.18
 
 ### Patch Changes
